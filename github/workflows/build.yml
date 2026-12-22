@@ -1,0 +1,68 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Unpack the app source
+        run: unzip -q -o flyx-usage-source.zip -d app-src
+
+      - name: Make sure the Android SDK pieces are there
+        continue-on-error: true
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+
+      - name: Create the signing key (first build only)
+        run: |
+          if [ ! -f signing/flyx.p12 ]; then
+            mkdir -p signing
+            keytool -genkeypair -storetype PKCS12 -keystore signing/flyx.p12 \
+              -alias flyx -keyalg RSA -keysize 2048 -validity 36500 \
+              -storepass flyxusage -keypass flyxusage -dname "CN=Flyx Usage"
+            echo "NEW_KEY=1" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build the APK
+        working-directory: app-src
+        env:
+          KS_FILE: ${{ github.workspace }}/signing/flyx.p12
+          KS_PASS: flyxusage
+        run: gradle --no-daemon assembleRelease
+
+      - name: Keep the signing key so later updates install over this one
+        if: env.NEW_KEY == '1'
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add signing/flyx.p12
+          git commit -m "Add signing key"
+          git push
+
+      - name: Publish the download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app-src/app/build/outputs/apk/release/app-release.apk flyx-usage.apk
+          gh release delete latest --cleanup-tag --yes || true
+          gh release create latest flyx-usage.apk --title "Flyx Usage" --notes "Build $GITHUB_RUN_NUMBER" --latest
