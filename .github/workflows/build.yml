@@ -1,4 +1,4 @@
-name: Build APK
+name: Build Anyulo
 
 on:
   push:
@@ -24,7 +24,7 @@ jobs:
           gradle-version: '8.9'
 
       - name: Unpack the app source
-        run: unzip -q -o flyx-usage-source.zip -d app-src
+        run: unzip -q -o anyulo-source.zip -d app-src
 
       - name: Make sure the Android SDK pieces are there
         continue-on-error: true
@@ -39,7 +39,7 @@ jobs:
             mkdir -p signing
             keytool -genkeypair -storetype PKCS12 -keystore signing/flyx.p12 \
               -alias flyx -keyalg RSA -keysize 2048 -validity 36500 \
-              -storepass flyxusage -keypass flyxusage -dname "CN=Flyx Usage"
+              -storepass flyxusage -keypass flyxusage -dname "CN=Anyulo"
             echo "NEW_KEY=1" >> "$GITHUB_ENV"
           fi
 
@@ -63,6 +63,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app-src/app/build/outputs/apk/release/app-release.apk flyx-usage.apk
+          cp app-src/app/build/outputs/apk/release/app-release.apk anyulo.apk
           gh release delete latest --cleanup-tag --yes || true
-          gh release create latest flyx-usage.apk --title "Flyx Usage" --notes "Build $GITHUB_RUN_NUMBER" --latest
+          gh release create latest anyulo.apk --title "Anyulo" --notes "Build $GITHUB_RUN_NUMBER" --latest
