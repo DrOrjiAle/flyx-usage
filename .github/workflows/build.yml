@@ -24,7 +24,18 @@ jobs:
           gradle-version: '8.9'
 
       - name: Unpack the app source
-        run: unzip -q -o anyulo-source.zip -d app-src
+        run: |
+          # Use the newest version, whatever the phone called the file, such as "anyulo-source (1).zip"
+          best=""; bestv="0"
+          while IFS= read -r z; do
+            v=$(unzip -p "$z" app/build.gradle 2>/dev/null | sed -n "s/.*versionName '\([^']*\)'.*/\1/p" | head -1 || true)
+            echo "Found $z, version ${v:-unknown}"
+            if [ -n "$v" ] && [ "$(printf '%s\n%s\n' "$bestv" "$v" | sort -V | tail -1)" = "$v" ]; then best="$z"; bestv="$v"; fi
+          done < <(find . -maxdepth 1 -iname 'anyulo*.zip' | sort)
+          test -n "$best" || { echo "No Anyulo source zip found in the repo"; exit 1; }
+          echo "Building $best, version $bestv"
+          unzip -q -o "$best" -d app-src
+          echo "APP_VERSION=$bestv" >> "$GITHUB_ENV"
 
       - name: Make sure the Android SDK pieces are there
         continue-on-error: true
@@ -65,4 +76,4 @@ jobs:
         run: |
           cp app-src/app/build/outputs/apk/release/app-release.apk anyulo.apk
           gh release delete latest --cleanup-tag --yes || true
-          gh release create latest anyulo.apk --title "Anyulo" --notes "Build $GITHUB_RUN_NUMBER" --latest
+          gh release create latest anyulo.apk --title "Anyulo $APP_VERSION" --notes "Version $APP_VERSION, build $GITHUB_RUN_NUMBER" --latest
